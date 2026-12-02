@@ -5878,7 +5878,9 @@ function _caVpTm(t){ var s=String(t).split(':'); return (+s[0])*60+(+s[1]); }
    TOPIX500 かどうかはデータに無いので、区切り(CA_TICK_BOUNDS・その値段「以下」が同じ区間)ごとに、その日の約定値段から刻みを判定する。
    約定の無い区間は、いちばん近い下の区間 (無ければ上の区間) の刻みを使う */
 /* 2026-10-31 (ユーザー指定): 区切りは3,000円だけ (3,000円以下 / 3,000円超)。3,000円ちょうどは下の区間 (東証の呼値表どおり) */
-var CA_TICK_BOUNDS=[3000];
+/* 2026-12-02 (ユーザー指定): 1万円にも区切りを足す (TOPIX500 は 1万円以下 1円 / 1万円超 5円)。
+   旧: 3,000円超が1つの区間だったので、1万円をまたぐ日 (4062 10/29 など) は1万円以下の約定に引っぱられて1万円超も1円になっていた */
+var CA_TICK_BOUNDS=[3000,10000];
 var CA_TICK_MAX=[1];
 function _caTickSeg(p){ for(var i=0;i<CA_TICK_BOUNDS.length;i++){ if(p<=CA_TICK_BOUNDS[i]+1e-9)return i; } return CA_TICK_BOUNDS.length; }
 function _caStepOfPrices(ps){
@@ -5910,13 +5912,14 @@ function caVpPrevRow(p,tfn){ return Math.round((p-tfn(p-1e-6))*10)/10; }
 /* 2026-10-30: 値段を呼値(rs)の行にまとめる (0.5円/0.1円刻みでも小数の誤差が出ないよう0.1円で丸める) */
 function caVpRowP(p,rs){ return Math.round(Math.round(p/rs)*rs*10)/10; }
 /* 2026-11-06: チャートの値段の吸着 (十字カーソル・全板の青い行・書き込み・計測) を呼値ごとに。
-   ティック(vp)があればそれから、無い旧データは1分足の4本値から判定。1円より粗くはしない (従来どおり最大1円) */
+   ティック(vp)があればそれから、無い旧データは1分足の4本値から判定。
+   2026-12-02 (ユーザー指定「吸着も呼値どおり」): 1円より粗い呼値 (5円/10円) もそのまま使う (旧: 最大1円) */
 function caPriceTickFn(bars){
   bars=bars||[]; var hasVp=false;
   for(var i=0;i<bars.length;i++){ if(bars[i]&&bars[i].vp&&bars[i].vp.length){hasVp=true;break;} }
   var src=hasVp?bars:bars.map(function(b){ if(!b||!(b.v>0))return null; var a=[]; ['o','h','l','c'].forEach(function(k){ if(b[k]>0)a.push(b[k],0); }); return {vp:a}; });
   var f=caVpTickFn(src);
-  return function(p){ return Math.min(f(p),1); };
+  return f;
 }
 function caVpTickStep(bars1m){
   var any=false, allHalf=true, allInt=true, all5=true, all10=true;
