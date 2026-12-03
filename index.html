@@ -15488,6 +15488,9 @@ function CaSimPickTab(props){
           style:{background:'#222',color:'#ddd',border:'1px solid #333',borderRadius:6,fontSize:12,padding:'4px 6px',fontFamily:'inherit'}},
           tickers.map(function(t){ return ce('option',{key:t,value:t},t+(t===base.ticker?'（基準の銘柄）':'')); })),
         ce('span',{style:{flex:1}}),
+        /* 2026-12-03: 絞り込んだ後の候補の件数を大きく (ユーザー指定) */
+        ce('span',{style:{fontSize:15,fontWeight:700,color:'#e5e7eb',whiteSpace:'nowrap',marginRight:6,fontVariantNumeric:'tabular-nums'}},
+          '候補 ',ce('span',{style:{fontSize:20,color:'#fbbf24'}},shown.length),' 件'),
         chip(order==='new','新しい順',function(){setOrder('new');},null,'on'),
         chip(order==='old','古い順',function(){setOrder('old');},null,'oo')),
       ce('div',{style:{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap'}},
@@ -15506,7 +15509,7 @@ function CaSimPickTab(props){
         tagSel.length>0&&ce('button',{onClick:function(){setTagSel([]);},style:Object.assign({},BT,{fontSize:10,color:'#888',background:'none',textDecoration:'underline'})},'解除'),
         ce('span',{style:{fontSize:10,color:'#666'}},'（全部付いている日）')),
       ce('div',{style:{fontSize:10,color:'#666'}},
-        shown.length+' 日表示'+(nSelHere?'・この銘柄で選択中 '+nSelHere:'')+(nEma?'・EMA誤差ありの '+nEma+' 日は出しません':'')+'。タップで追加／もう一度で外す',
+        (nSelHere?'この銘柄で選択中 '+nSelHere+'・':'')+(nEma?'EMA誤差ありの '+nEma+' 日は出しません・':'')+'タップで追加／もう一度で外す',
         prog&&ce('span',{style:{color:'#fbbf24',marginLeft:8}},'ギャップを計算中 '+prog.d+'/'+prog.n))),
     /* 2026-12-03: 基準は左の列に固定 (オレンジの枠)・一覧は右の列でそこだけスクロール (ユーザー指定・自動と同様) */
     ce('div',{style:{flex:1,minHeight:0,display:'flex',gap:12,padding:'12px 16px'}},
