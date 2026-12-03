@@ -15014,7 +15014,8 @@ function caSim2DrawThumb(canvas, wrap, info, sc, snippetsById){
   var bars=info.b1; if(!bars||!bars.length)return;
   var am=bars.filter(function(b){var t=_caVpTm(b.t);return t>=540&&t<=690;});
   function idxOf(tm){ for(var i=0;i<am.length;i++){ if(_caVpTm(am[i].t)>=tm)return i; } return am.length-1; }
-  var s0=idxOf(sc.sTm), je=idxOf(sc.eTm), s1=sc.base?je:Math.min(am.length-1,je+CA_SIM2_AFTER);
+  var s0=idxOf(sc.sTm), je=idxOf(sc.eTm), s1=sc.full?am.length-1:sc.base?je:Math.min(am.length-1,je+CA_SIM2_AFTER);
+  if(sc.full)s0=0;   /* 2026-12-03: 選んだ類似チャートの一覧 = その日の前場まるごと (帯なし) */
   if(s0<0||je<0||s1<s0)return;
   var t0=_caVpTm(am[s0].t), t1=_caVpTm(am[s1].t), tE=_caVpTm(am[je].t);
   var mn=Infinity, mx=-Infinity;
@@ -15037,7 +15038,7 @@ function caSim2DrawThumb(canvas, wrap, info, sc, snippetsById){
     drawDataChart(canvas,bars,{bars_1m:info.b1,bars_5m:info.b5||[]},dim,'1m',{uS:0,uE:0},0,{min:mn,max:mx},lay,
       strokes,null,null,null,null,1,null,null,null,snippetsById,null,null);
     var L=lay.current, ctx=canvas.getContext('2d');
-    if(L&&ctx){
+    if(L&&ctx&&!sc.full){
       function xOf(tm){ return L.padL+L.halfBarPx+((tm-540)-L.uS)/L.uSpan*L.innerW; }
       var bw=L.innerW/L.uSpan;
       ctx.save();
@@ -15071,8 +15072,9 @@ function CaSim2Card(props){
   var col=sc.base?'#93c5fd':(sc.score>=80?'#4ade80':sc.score>=60?'#fbbf24':'#888');
   var op=sc.open, g=op?op.gap:null, gc=caGapCat(g);
   var tip=sc.base?'':CA_SIM2_LABELS.map(function(v){ var x=sc.sc[v[0]]; return v[1]+' '+(x==null?'－':Math.round(x*100)); }).join(' / ')+(sc.opp?'（最後の波が逆）':'');
-  return ce('button',{onClick:props.onOpen,disabled:!props.onOpen,title:tip,
-      style:{border:'1px solid '+(sc.base?'#1e3a5f':'#2a2a2a'),cursor:props.onOpen?'pointer':'default',fontFamily:'inherit',
+  var added=!!props.added;
+  return ce('div',{onClick:props.onOpen||undefined,title:tip,
+      style:{border:'1px solid '+(added?'#16a34a':sc.base?'#1e3a5f':'#2a2a2a'),cursor:props.onOpen?'pointer':'default',fontFamily:'inherit',
         background:'#141414',borderRadius:8,padding:0,overflow:'hidden',display:'flex',flexDirection:'column',textAlign:'left',width:'100%'}},
     ce('div',{ref:wrapRef,style:{width:'100%',height:320,background:'#0b0b0b'}},ce('canvas',{ref:cvRef,style:{display:'block'}})),
     ce('div',{style:{display:'flex',alignItems:'center',gap:6,padding:'6px 8px 7px',fontSize:11,color:'#aaa',fontVariantNumeric:'tabular-nums'}},
@@ -15083,7 +15085,13 @@ function CaSim2Card(props){
         color:(gc==='bgd'||gc==='gd')?'#60a5fa':(gc==='bgu'||gc==='gu')?'#f87171':'#aaa'}},CA_GAP_LABEL[gc]+' '+(g>0?'+':'')+g.toFixed(1)+'%'),
       op&&op.dir!=null&&ce('span',{title:'寄りの1本目',style:{fontSize:10,fontWeight:700,whiteSpace:'nowrap',
         color:op.dir>0?'#f87171':op.dir<0?'#60a5fa':'#aaa'}},op.dir>0?'寄り陽':op.dir<0?'寄り陰':'寄り同時'),
-      ce('span',{style:{fontSize:12,fontWeight:700,color:col,whiteSpace:'nowrap'}},sc.base?'基準':('類似 '+sc.score+'%'))),
+      ce('span',{style:{fontSize:12,fontWeight:700,color:col,whiteSpace:'nowrap'}},sc.base?'基準':('類似 '+sc.score+'%')),
+      /* 2026-12-03: 選んだ類似チャートに追加/外す (日ごと) */
+      props.onToggleAdd&&ce('button',{onClick:function(e){e.stopPropagation(); props.onToggleAdd();},
+        title:added?'選んだ類似チャートから外す':'この日を類似チャートに追加',
+        style:{border:'1px solid '+(added?'#16a34a':'#3f3f46'),background:added?'#14532d':'#222',color:added?'#bbf7d0':'#ddd',
+          fontSize:11,fontWeight:700,padding:'3px 8px',borderRadius:5,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap'}},
+        added?'✓ 追加済み':'＋ 追加')),
     /* 2026-11-04: そのチャートのタグ (チャートカードと同じチップ) */
     (function(){
       var ids=m?(caGetChartTags(m.id)||[]):[], defs=props.tagDefsById||{};
@@ -15096,9 +15104,9 @@ function CaSim2Card(props){
         }));
     })());
 }
-function CaSim2Modal(props){
+function CaSim2Search(props){
   var base=props.base||{}, charts=props.charts||[], fbCfg=props.fbCfg;
-  var onClose=props.onClose||function(){};
+  var selIds=props.selIds||{};
   /* 2026-11-04: チャートカードから開いたときは refBars 無し → 読み込んだ基準の日の足 (EMA 助走済み) を使う */
   var sLB=useState(null); var loadedBase=sLB[0],setLoadedBase=sLB[1];
   var refBars=props.refBars||(loadedBase&&loadedBase.b1)||null;
@@ -15202,17 +15210,10 @@ function CaSim2Modal(props){
   var BT={border:'none',cursor:'pointer',fontFamily:'inherit'};
   var baseInfo={b1:refBars,b5:[],strokes:props.baseStrokes||(loadedBase&&loadedBase.strokes)};
   var total=allList.length;
-  return ReactDOM.createPortal(
-    ce('div',{onClick:onClose,style:{position:'fixed',inset:0,background:'rgba(0,0,0,.78)',zIndex:10500,display:'flex',alignItems:'center',justifyContent:'center',padding:16}},
-      ce('div',{onClick:function(e){e.stopPropagation();},
-          style:{background:'#1a1a1a',borderRadius:14,boxShadow:'0 8px 40px rgba(0,0,0,.9)',display:'flex',flexDirection:'column',
-            maxWidth:1200,width:'100%',maxHeight:'min(92vh,1000px)',overflow:'hidden'}},
-        ce('div',{style:{padding:'12px 16px 10px',borderBottom:'1px solid #2a2a2a',display:'flex',alignItems:'center',gap:8,flexShrink:0}},
-          ce('div',{style:{flex:1,fontWeight:700,fontSize:14,color:'#fff'}},'≈ 類似チャート',
-            ce('span',{style:{color:'#888',fontWeight:400,fontSize:12,marginLeft:8}},(base.ticker||'')+' の他の日の前場から、この動きと似た場面'),
-            !ready&&ce('span',{style:{color:'#fbbf24',fontWeight:400,fontSize:12,marginLeft:8}},'読み込み中 '+nDone+'/'+total)),
-          ce('button',{onClick:onClose,style:Object.assign({},BT,{background:'none',color:'#888',fontSize:18,padding:'0 4px'})},'✕')),
+  return ce('div',{style:{display:props.hidden?'none':'flex',flexDirection:'column',flex:1,minHeight:0}},
         ce('div',{style:{padding:'8px 16px',borderBottom:'1px solid #2a2a2a',display:'flex',flexDirection:'column',gap:6,flexShrink:0}},
+          ce('div',{style:{fontSize:11,color:'#888'}},(base.ticker||'')+' の他の日の前場から、この動きと似た場面',
+            !ready&&ce('span',{style:{color:'#fbbf24',marginLeft:8}},'読み込み中 '+nDone+'/'+total)),
           ce('div',{style:{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}},
             ce('span',{style:{fontSize:11,color:'#888'}},'基準'),
             ce('span',{style:{fontSize:12,color:'#ddd',fontVariantNumeric:'tabular-nums',whiteSpace:'nowrap'}},
@@ -15241,12 +15242,375 @@ function CaSim2Modal(props){
                 !ready||busy||!results?[ce('div',{key:'ld',style:{color:'#888',fontSize:12,padding:20}},!ready?'読み込み中…':'計算中…')]
                 :!results.length?[ce('div',{key:'no',style:{color:'#888',fontSize:12,padding:20}},'比べられる日がありません')]
                 :results.map(function(r,ix){
-                  return ce(CaSim2Card,{key:r.m.id+'|'+r.eTm+'|'+endTm,sc:r,info:infoById[r.m.id],snippetsById:snippetsById,tagDefsById:tagDefsById,onOpen:function(){openAt(ix);}});
+                  return ce(CaSim2Card,{key:r.m.id+'|'+r.eTm+'|'+endTm,sc:r,info:infoById[r.m.id],snippetsById:snippetsById,tagDefsById:tagDefsById,onOpen:function(){openAt(ix);},
+                    added:!!selIds[r.m.id],onToggleAdd:props.onToggle?function(){props.onToggle(r.m);}:null});
                 }))),
-          ready&&results&&results.length>0&&ce('div',{style:{fontSize:11,color:'#666',marginTop:10}},results.length+' 場面（'+Object.keys(nDays).length+' 日）'))
-      )),
+          ready&&results&&results.length>0&&ce('div',{style:{fontSize:11,color:'#666',marginTop:10}},results.length+' 場面（'+Object.keys(nDays).length+' 日）')));
+}
+/* ─── 2026-12-03: 選んだ類似チャート (ユーザー指定) ───────────────
+   「≈ 類似チャート」を開くと、まずこのチャートと「類似」としてつないだチャートの一覧 (すべて/銘柄別・新しい順/古い順)。
+   「🔍 探す」→ 自動 (CaSim2Search の採点・各場面の「＋ 追加」は日ごと) / 一覧から選ぶ (銘柄・ギャップ区分・タグ(全部)で絞ってタップで選ぶ)。
+   つながりは互いに (A に B を足すと B を開いても A が出る)・つながっているもの全部 (A-B と B-C → A/B/C が1つのまとまり)。
+   保存 = localStorage CA_SIM_GRP_KEY {ts,g:{gid:[chartId...]}} + Firebase ca-sim-groups.json (まるごと PUT・開いたときに新しい方を採用) */
+var CA_SIM_GRP_KEY='ca_sim_groups_v1';
+function caSimGrpLoad(){
+  try{ var o=JSON.parse(localStorage.getItem(CA_SIM_GRP_KEY)); if(o&&o.g&&typeof o.g==='object')return o; }catch(e){}
+  return {ts:0,g:{}};
+}
+function _caSimGrpPut(o,fbCfg){
+  var cfg=fbCfg||{};
+  if(!cfg.url||_fbIsPaused(cfg))return;
+  fetch(cfg.url.replace(/\/$/,'')+'/ca-sim-groups.json'+caAuthParam(cfg.secret),{method:'PUT',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(o)}).catch(function(){});
+}
+function caSimGrpSave(o,fbCfg){
+  o.ts=Date.now();
+  try{localStorage.setItem(CA_SIM_GRP_KEY,JSON.stringify(o));}catch(e){}
+  _caSimGrpPut(o,fbCfg);
+}
+function _caSimGrpOf(o,id){ for(var k in o.g){ if(o.g[k]&&o.g[k].indexOf(id)>=0)return k; } return null; }
+/* このチャートとつながっているチャートの id (自分は含まない) */
+function caSimGrpMembers(id){
+  if(!id)return [];
+  var o=caSimGrpLoad(), k=_caSimGrpOf(o,id);
+  return k?o.g[k].filter(function(x){return x!==id;}):[];
+}
+function caSimGrpAdd(aId,bId,fbCfg){
+  if(!aId||!bId||aId===bId)return;
+  var o=caSimGrpLoad(), ga=_caSimGrpOf(o,aId), gb=_caSimGrpOf(o,bId);
+  if(ga&&ga===gb)return;
+  if(!ga&&!gb){ o.g['g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)]=[aId,bId]; }
+  else if(ga&&!gb){ o.g[ga].push(bId); }
+  else if(!ga&&gb){ o.g[gb].push(aId); }
+  else { o.g[gb].forEach(function(x){ if(o.g[ga].indexOf(x)<0)o.g[ga].push(x); }); delete o.g[gb]; }
+  caSimGrpSave(o,fbCfg);
+}
+function caSimGrpRemove(id,fbCfg){
+  var o=caSimGrpLoad(), k=_caSimGrpOf(o,id); if(!k)return;
+  o.g[k]=o.g[k].filter(function(x){return x!==id;});
+  if(o.g[k].length<2)delete o.g[k];
+  caSimGrpSave(o,fbCfg);
+}
+/* Firebase と合わせる (新しい方を採用)。cb(changed) */
+function caSimGrpSync(fbCfg,cb){
+  var cfg=fbCfg||{};
+  if(!cfg.url||_fbIsPaused(cfg)){ if(cb)cb(false); return; }
+  fetch(cfg.url.replace(/\/$/,'')+'/ca-sim-groups.json'+caAuthParam(cfg.secret))
+    .then(function(r){return r.ok?r.json():null;})
+    .then(function(rm){
+      var lo=caSimGrpLoad();
+      if(rm&&rm.g&&(rm.ts||0)>(lo.ts||0)){ try{localStorage.setItem(CA_SIM_GRP_KEY,JSON.stringify(rm));}catch(e){} if(cb)cb(true); return; }
+      if((lo.ts||0)>((rm&&rm.ts)||0))_caSimGrpPut(lo,cfg);
+      if(cb)cb(false);
+    }).catch(function(){ if(cb)cb(false); });
+}
+/* チャートを読む (足+書き込み・EMA は未助走なら前の日付のチャートから連続計算)。ついでに4本値のキャッシュも埋める */
+function caSimLoadWarm(m,metaAll,fbCfg,cb){
+  function warmed(a){ if(!a||!a.length)return false; var b=a[0]; return !(b.ema9===b.ema22&&b.ema22===b.ema50&&b.ema50===b.ema200); }
+  caSim2Load(m.id,fbCfg,function(d){
+    var ad=d&&d.analysisData;
+    if(!ad||!ad.bars_1m||!ad.bars_1m.length){cb(null);return;}
+    if(caDayPxGet(m)===undefined)caDayPxPut(m.id,m.savedAt||0,caCalcDayPx(ad));
+    var b1=caFindSlimBars(ad.bars_1m), b5=caFindSlimBars(ad.bars_5m), st=migrateAnalysisStrokes(d.analysisStrokes,'cur');
+    var dd=_caResolveMetaDate(m), pv=null, pd='';
+    (metaAll||[]).forEach(function(x){ if(!x||x.ticker!==m.ticker)return; var xd=_caResolveMetaDate(x); if(xd&&dd&&xd<dd&&xd>pd){pd=xd;pv=x;} });
+    var needWarm=!(warmed(b5)||warmed(b1));
+    if(!pv||(!needWarm&&caDayPxGet(pv)!==undefined)){cb({b1:b1,b5:b5,strokes:st});return;}
+    caSim2Load(pv.id,fbCfg,function(p){
+      var pa=p&&p.analysisData;
+      if(pa&&pa.bars_1m&&pa.bars_1m.length){
+        if(caDayPxGet(pv)===undefined)caDayPxPut(pv.id,pv.savedAt||0,caCalcDayPx(pa));
+        if(needWarm){ b1=computeEnhancedBars(b1,caFindSlimBars(pa.bars_1m)); b5=computeEnhancedBars(b5,caFindSlimBars(pa.bars_5m)); }
+      }
+      cb({b1:b1,b5:b5,strokes:st});
+    });
+  });
+}
+/* ギャップ% (前日終値→寄りの始値)。分からなければ null */
+function caSimGapOf(m,metaAll){
+  var px=caDayPxGet(m), pv=caPrevDayPx(m,metaAll);
+  return (px&&pv&&pv.c>0&&px.o>0)?(px.o/pv.c-1)*100:null;
+}
+function _caSimTagChips(id,defs,small){
+  var chips=(caGetChartTags(id)||[]).map(function(t){return defs[t];}).filter(Boolean);
+  if(!chips.length)return null;
+  return ce('div',{style:{display:'flex',flexWrap:'wrap',gap:small?3:4}},
+    chips.map(function(td){
+      return ce('span',{key:td.id,style:{fontSize:small?9:10,padding:small?'1px 5px':'2px 7px',borderRadius:10,background:td.color,color:'#fff',
+        fontWeight:700,whiteSpace:'nowrap',boxShadow:'0 1px 3px rgba(0,0,0,.4)'}},td.name);
+    }));
+}
+function _caSimGapLabel(g){
+  if(g==null)return null;
+  var gc=caGapCat(g);
+  return ce('span',{title:'前日終値→寄りの始値',style:{fontSize:10,fontWeight:700,whiteSpace:'nowrap',
+    color:(gc==='bgd'||gc==='gd')?'#60a5fa':(gc==='bgu'||gc==='gu')?'#f87171':'#aaa'}},CA_GAP_LABEL[gc]+' '+(g>0?'+':'')+g.toFixed(1)+'%');
+}
+/* 選んだ類似チャートのカード (その日の前場まるごと・書き込み込み) */
+function CaSimGrpCard(props){
+  var m=props.m, wrapRef=useRef(null), cvRef=useRef(null), doneRef=useRef(false);
+  var sSt=useState(props.info?'ok':'idle'); var st=sSt[0],setSt=sSt[1];
+  var sG=useState(0); var setGb=sG[1];
+  useEffect(function(){
+    var wrap=wrapRef.current; if(!wrap)return;
+    var alive=true;
+    function draw(info){ if(!alive||!cvRef.current)return; caSim2DrawThumb(cvRef.current,wrap,info,{full:true,sTm:540,eTm:690},props.snippetsById); }
+    function go(){
+      if(doneRef.current)return; doneRef.current=true;
+      if(props.info){ draw(props.info); return; }
+      if(!m){ setSt('none'); return; }
+      setSt('loading');
+      caSimLoadWarm(m,props.metaAll,props.fbCfg,function(info){
+        if(!alive)return;
+        if(!info){ setSt('none'); return; }
+        setSt('ok'); setGb(function(x){return x+1;});
+        setTimeout(function(){ draw(info); },0);
+      });
+    }
+    if(typeof IntersectionObserver==='undefined'){ go(); return function(){alive=false;}; }
+    var io=new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting){ go(); io.disconnect(); } }); },{rootMargin:'300px'});
+    io.observe(wrap);
+    return function(){ alive=false; io.disconnect(); };
+  },[]);
+  var g=m?caSimGapOf(m,props.metaAll):null;
+  var date=m?(_caResolveMetaDate(m)||''):(props.date||'');
+  return ce('div',{onClick:props.onOpen||undefined,
+      style:{border:'1px solid '+(props.isBase?'#1e3a5f':'#2a2a2a'),cursor:props.onOpen?'pointer':'default',background:'#141414',
+        borderRadius:8,overflow:'hidden',display:'flex',flexDirection:'column',position:'relative'}},
+    ce('div',{ref:wrapRef,style:{width:'100%',height:300,background:'#0b0b0b',position:'relative'}},
+      ce('canvas',{ref:cvRef,style:{display:'block'}}),
+      st!=='ok'&&ce('div',{style:{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',color:'#666',fontSize:12}},
+        st==='none'?'チャートを読めません':'読み込み中…')),
+    ce('div',{style:{display:'flex',alignItems:'center',gap:6,padding:'6px 8px 6px',fontSize:11,color:'#aaa',fontVariantNumeric:'tabular-nums'}},
+      ce('span',{style:{color:'#ddd',fontWeight:700}},date+(m?_metaDowLabel(m):'')),
+      ce('span',{style:{color:'#bbb'}},(m&&m.ticker)||''),
+      ce('span',{style:{flex:1}}),
+      _caSimGapLabel(g),
+      props.isBase&&ce('span',{style:{fontSize:12,fontWeight:700,color:'#93c5fd'}},'基準'),
+      props.onRemove&&ce('button',{onClick:function(e){e.stopPropagation(); props.onRemove();},title:'類似チャートから外す',
+        style:{border:'1px solid #3f3f46',background:'#222',color:'#f87171',fontSize:11,fontWeight:700,padding:'2px 7px',borderRadius:5,cursor:'pointer',fontFamily:'inherit'}},'✕ 外す')),
+    m&&(function(){ var t=_caSimTagChips(m.id,props.tagDefsById||{},false); return t?ce('div',{style:{padding:'0 8px 7px'}},t):null; })());
+}
+/* 一覧から選ぶ: 1枚 (保存済みのサムネ画像) */
+function CaSimPickTile(props){
+  var m=props.m;
+  var sT=useState(_thumbMemCache[m.id]||m.thumbUrl||m.thumb||null); var src=sT[0],setSrc=sT[1];
+  useEffect(function(){
+    if(src)return;
+    var alive=true;
+    idbGet('thumb_'+m.id,function(v){ if(v&&alive){ _thumbMemCache[m.id]=v; setSrc(v); } });
+    return function(){alive=false;};
+  },[]);
+  var on=props.on;
+  return ce('div',{onClick:props.onToggle,title:on?'タップで外す':'タップで類似チャートに追加',
+      style:{border:'2px solid '+(on?'#22c55e':'#2a2a2a'),borderRadius:8,overflow:'hidden',background:'#141414',cursor:'pointer',position:'relative',display:'flex',flexDirection:'column'}},
+    ce('div',{style:{background:'#0b0b0b',minHeight:90,display:'flex',alignItems:'center',justifyContent:'center'}},
+      src?ce('img',{src:src,draggable:false,style:{width:'100%',display:'block',height:'auto'},onError:function(e){e.target.style.display='none';}})
+         :ce('span',{style:{color:'#555',fontSize:11}},'サムネなし')),
+    on&&ce('div',{style:{position:'absolute',top:6,right:6,background:'#16a34a',color:'#fff',fontWeight:700,fontSize:13,
+      borderRadius:12,padding:'2px 8px',boxShadow:'0 1px 4px rgba(0,0,0,.6)'}},'✓'),
+    ce('div',{style:{display:'flex',alignItems:'center',gap:6,padding:'5px 7px 4px',fontSize:11,color:'#aaa',fontVariantNumeric:'tabular-nums'}},
+      ce('span',{style:{color:'#ddd',fontWeight:700}},props.date+_metaDowLabel(m)),
+      ce('span',{style:{flex:1}}),
+      props.gap!=null?_caSimGapLabel(props.gap):(props.pending?ce('span',{style:{fontSize:10,color:'#666'}},'…'):null)),
+    (function(){ var t=_caSimTagChips(m.id,props.tagDefsById||{},true); return t?ce('div',{style:{padding:'0 7px 6px'}},t):null; })());
+}
+/* 一覧から選ぶ (銘柄を選べる・ほかの銘柄も可。EMA誤差ありの日と基準は出さない) */
+function CaSimPickTab(props){
+  var base=props.base||{}, metaAll=props.metaAll||[], selIds=props.selIds||{};
+  var tickers=useMemo(function(){
+    var o={}; metaAll.forEach(function(m){ if(m&&m.ticker)o[m.ticker]=(o[m.ticker]||0)+1; });
+    return Object.keys(o).sort(function(a,b){ return a===base.ticker?-1:b===base.ticker?1:a.localeCompare(b,'ja'); });
+  },[]);
+  var sTk=useState(base.ticker||tickers[0]||''); var tk=sTk[0],setTk=sTk[1];
+  var sGs=useState({}); var gapSel=sGs[0],setGapSel=sGs[1];
+  var sTs=useState([]); var tagSel=sTs[0],setTagSel=sTs[1];
+  var sOr=useState('new'); var order=sOr[0],setOrder=sOr[1];
+  var sRv=useState(0); var setRev=sRv[1];
+  var sPg=useState(null); var prog=sPg[0],setProg=sPg[1];
+  var charts=metaAll.filter(function(m){ return m&&m.ticker===tk; });
+  /* 4本値 (ギャップ用) が未計算の日を読む (並列3) */
+  useEffect(function(){
+    var need=charts.filter(function(m){ return caDayPxGet(m)===undefined; });
+    if(!need.length){ setProg(null); return; }
+    var alive=true, i=0, running=0, done=0;
+    setProg({d:0,n:need.length});
+    function next(){
+      while(alive&&running<3&&i<need.length){
+        (function(m){ running++;
+          caSim2Load(m.id,props.fbCfg,function(d){
+            running--; if(!alive)return;
+            if(d&&d.analysisData)caDayPxPut(m.id,m.savedAt||0,caCalcDayPx(d.analysisData));
+            done++; setProg({d:done,n:need.length}); setRev(function(x){return x+1;});
+            if(done>=need.length)setProg(null); else next();
+          });
+        })(need[i++]);
+      }
+    }
+    next();
+    return function(){alive=false;};
+  },[tk]);
+  var nEma=0;
+  var rows=[];
+  charts.forEach(function(m){
+    if(m.id===base.id)return;
+    var d=_caResolveMetaDate(m); if(!d)return;
+    var no=caEmaDayNo(m,metaAll); if(no!=null&&no<=CA_EMA_WARM_DAYS){ nEma++; return; }
+    rows.push({m:m,d:d,gap:caSimGapOf(m,metaAll),pending:caDayPxGet(m)===undefined});
+  });
+  /* その銘柄で使っているタグ (タグ定義の順) */
+  var usedTags=useMemo(function(){
+    var u={}; rows.forEach(function(r){ (caGetChartTags(r.m.id)||[]).forEach(function(t){u[t]=1;}); });
+    tagSel.forEach(function(t){u[t]=1;});
+    return (props.tagDefs||[]).filter(function(td){return td&&u[td.id];});
+  },[tk,rows.length,tagSel.join(',')]);
+  var anyGap=Object.keys(gapSel).some(function(k){return gapSel[k];});
+  var shown=rows.filter(function(r){
+    if(anyGap){ var c=caGapCat(r.gap); if(!c||!gapSel[c])return false; }
+    if(tagSel.length){ var ts=caGetChartTags(r.m.id)||[]; if(!tagSel.every(function(t){return ts.indexOf(t)>=0;}))return false; }
+    return true;
+  }).sort(function(a,b){ return order==='new'?b.d.localeCompare(a.d):a.d.localeCompare(b.d); });
+  var nSelHere=rows.filter(function(r){return selIds[r.m.id];}).length;
+  var BT={border:'none',cursor:'pointer',fontFamily:'inherit'};
+  function chip(on,label,onClick,col,key){
+    return ce('button',{key:key,onClick:onClick,style:Object.assign({},BT,{fontSize:11,fontWeight:700,padding:'4px 10px',borderRadius:6,
+      background:on?(col||'#2563eb'):'#222',color:on?'#fff':'#999',border:'1px solid '+(on?(col||'#3b82f6'):'#333')})},(on&&col?'✓ ':'')+label);
+  }
+  return ce('div',{style:{display:props.hidden?'none':'flex',flexDirection:'column',flex:1,minHeight:0}},
+    ce('div',{style:{padding:'8px 16px',borderBottom:'1px solid #2a2a2a',display:'flex',flexDirection:'column',gap:6,flexShrink:0}},
+      ce('div',{style:{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}},
+        ce('span',{style:{fontSize:11,color:'#888'}},'銘柄'),
+        ce('select',{value:tk,onChange:function(e){setTk(e.target.value); setTagSel([]);},
+          style:{background:'#222',color:'#ddd',border:'1px solid #333',borderRadius:6,fontSize:12,padding:'4px 6px',fontFamily:'inherit'}},
+          tickers.map(function(t){ return ce('option',{key:t,value:t},t+(t===base.ticker?'（基準の銘柄）':'')); })),
+        ce('span',{style:{flex:1}}),
+        chip(order==='new','新しい順',function(){setOrder('new');},null,'on'),
+        chip(order==='old','古い順',function(){setOrder('old');},null,'oo')),
+      ce('div',{style:{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap'}},
+        ce('span',{style:{fontSize:11,color:'#888'}},'ギャップ'),
+        ['bgd','gd','flat','gu','bgu'].map(function(k){
+          return chip(!!gapSel[k],CA_GAP_LABEL[k],function(){ setGapSel(function(o){ var n=Object.assign({},o); n[k]=!n[k]; return n; }); },null,k);
+        }),
+        anyGap&&ce('button',{onClick:function(){setGapSel({});},style:Object.assign({},BT,{fontSize:10,color:'#888',background:'none',textDecoration:'underline'})},'解除'),
+        ce('span',{style:{fontSize:10,color:'#666'}},'（選んだどれか）')),
+      usedTags.length>0&&ce('div',{style:{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap'}},
+        ce('span',{style:{fontSize:11,color:'#888'}},'タグ'),
+        usedTags.map(function(td){
+          var on=tagSel.indexOf(td.id)>=0;
+          return chip(on,td.name,function(){ setTagSel(function(a){ return on?a.filter(function(x){return x!==td.id;}):a.concat([td.id]); }); },td.color,td.id);
+        }),
+        tagSel.length>0&&ce('button',{onClick:function(){setTagSel([]);},style:Object.assign({},BT,{fontSize:10,color:'#888',background:'none',textDecoration:'underline'})},'解除'),
+        ce('span',{style:{fontSize:10,color:'#666'}},'（全部付いている日）')),
+      ce('div',{style:{fontSize:10,color:'#666'}},
+        shown.length+' 日表示'+(nSelHere?'・この銘柄で選択中 '+nSelHere:'')+(nEma?'・EMA誤差ありの '+nEma+' 日は出しません':'')+'。タップで追加／もう一度で外す',
+        prog&&ce('span',{style:{color:'#fbbf24',marginLeft:8}},'ギャップを計算中 '+prog.d+'/'+prog.n))),
+    ce('div',{style:{flex:1,overflowY:'auto',padding:'12px 16px'}},
+      !base.id?ce('div',{style:{color:'#888',fontSize:12,padding:20,textAlign:'center'}},'先にチャートを保存してください')
+      :!shown.length?ce('div',{style:{color:'#888',fontSize:12,padding:20,textAlign:'center'}},'当てはまる日がありません')
+      :ce('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(230px,1fr))',gap:10}},
+        shown.map(function(r){
+          return ce(CaSimPickTile,{key:r.m.id,m:r.m,date:r.d,gap:r.gap,pending:r.pending,on:!!selIds[r.m.id],tagDefsById:props.tagDefsById,
+            onToggle:function(){props.onToggle(r.m);}});
+        }))));
+}
+/* 類似チャートの画面 (エディタの「≈ 類似チャート」とチャートカードの「≈ 類似チャート検索」) */
+function CaSim2Modal(props){
+  var base=props.base||{}, fbCfg=props.fbCfg;
+  var onClose=props.onClose||function(){};
+  var metaAll=useMemo(function(){ return caLoadMeta()||[]; },[]);
+  var byId=useMemo(function(){ var o={}; metaAll.forEach(function(m){ if(m&&m.id)o[m.id]=m; }); return o; },[]);
+  var sV=useState('list'); var view=sV[0],setView=sV[1];
+  var sTab=useState('auto'); var tab=sTab[0],setTab=sTab[1];
+  var sAM=useState(false); var autoMounted=sAM[0],setAutoMounted=sAM[1];
+  var sRv=useState(0); var setRev=sRv[1];
+  var sGM=useState('all'); var grpMode=sGM[0],setGrpMode=sGM[1];
+  var sGO=useState('new'); var grpOrder=sGO[0],setGrpOrder=sGO[1];
+  useEffect(function(){ caSimGrpSync(fbCfg,function(ch){ if(ch)setRev(function(x){return x+1;}); }); },[]);
+  useEffect(function(){ if(view==='search'&&tab==='auto'&&!autoMounted)setAutoMounted(true); },[view,tab]);
+  var snippetsById=useMemo(function(){ var mm={}; try{(caLoadSnippets()||[]).forEach(function(sn){if(sn&&sn.id)mm[sn.id]=sn;});}catch(e){} return mm; },[]);
+  var tagDefs=useMemo(function(){ try{return caLoadTagDefs()||[];}catch(e){return [];} },[]);
+  var tagDefsById=useMemo(function(){ var mm={}; tagDefs.forEach(function(d){if(d&&d.id)mm[d.id]=d;}); return mm; },[]);
+  var memIds=caSimGrpMembers(base.id);
+  var selIds={}; memIds.forEach(function(id){selIds[id]=1;});
+  var members=memIds.map(function(id){ var m=byId[id]; return m?{m:m,d:_caResolveMetaDate(m)||''}:null; }).filter(Boolean);
+  function toggle(m){
+    if(!base.id){ window.caToast('先にチャートを保存してください','info'); return; }
+    if(selIds[m.id])caSimGrpRemove(m.id,fbCfg); else caSimGrpAdd(base.id,m.id,fbCfg);
+    setRev(function(x){return x+1;});
+  }
+  function removeM(m){ caSimGrpRemove(m.id,fbCfg); setRev(function(x){return x+1;}); }
+  members.sort(function(a,b){ return grpOrder==='new'?b.d.localeCompare(a.d):a.d.localeCompare(b.d); });
+  var groups=null;
+  if(grpMode==='ticker'){
+    var gm={}, gk=[];
+    members.forEach(function(x){ var t=x.m.ticker||''; if(!gm[t]){gm[t]=[];gk.push(t);} gm[t].push(x); });
+    gk.sort(function(a,b){ return a===base.ticker?-1:b===base.ticker?1:a.localeCompare(b,'ja'); });
+    groups=gk.map(function(t){return {t:t,list:gm[t]};});
+    members=[]; groups.forEach(function(g){ members=members.concat(g.list); });
+  }
+  function openAt(ix){
+    var nav=members.map(function(x){return {id:x.m.id,hit:null};});
+    if(props.onOpenScene)props.onOpenScene(nav,ix);
+  }
+  var BT={border:'none',cursor:'pointer',fontFamily:'inherit'};
+  function seg(on,label,onClick,key){
+    return ce('button',{key:key,onClick:onClick,style:Object.assign({},BT,{fontSize:11,fontWeight:700,padding:'4px 10px',borderRadius:6,
+      background:on?'#2563eb':'#222',color:on?'#fff':'#999',border:'1px solid '+(on?'#3b82f6':'#333')})},label);
+  }
+  var baseInfo=props.refBars?{b1:props.refBars,b5:[],strokes:props.baseStrokes||null}:null;
+  function card(x,ix){
+    return ce(CaSimGrpCard,{key:x.m.id,m:x.m,metaAll:metaAll,fbCfg:fbCfg,snippetsById:snippetsById,tagDefsById:tagDefsById,
+      onOpen:function(){openAt(ix);},onRemove:function(){removeM(x.m);}});
+  }
+  var baseCard=ce(CaSimGrpCard,{key:'__base',m:base.meta||null,date:base.date,info:baseInfo,isBase:true,metaAll:metaAll,fbCfg:fbCfg,
+    snippetsById:snippetsById,tagDefsById:tagDefsById});
+  var GRID={display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:12};
+  var listBody;
+  if(!members.length){
+    listBody=ce('div',{style:{display:'flex',flexDirection:'column',alignItems:'center',gap:12,padding:'40px 20px',color:'#888',fontSize:13}},
+      ce('div',null,'まだありません'),
+      ce('button',{onClick:function(){setView('search');},style:Object.assign({},BT,{fontSize:13,fontWeight:700,padding:'8px 18px',borderRadius:8,background:'#2563eb',color:'#fff'})},'🔍 探す'));
+  }else if(groups){
+    var ix0=0;
+    listBody=ce('div',{style:{display:'flex',flexDirection:'column',gap:14}},
+      ce('div',{style:GRID},baseCard),
+      groups.map(function(g){
+        var st=ix0; ix0+=g.list.length;
+        return ce('div',{key:g.t},
+          ce('div',{style:{fontSize:12,fontWeight:700,color:'#ddd',margin:'2px 0 8px',borderBottom:'1px solid #2a2a2a',paddingBottom:4}},
+            g.t+'（'+g.list.length+'）'),
+          ce('div',{style:GRID},g.list.map(function(x,k){ return card(x,st+k); })));
+      }));
+  }else{
+    listBody=ce('div',{style:GRID},[baseCard].concat(members.map(card)));
+  }
+  var head=view==='list'
+    ?ce('div',{style:{padding:'12px 16px 10px',borderBottom:'1px solid #2a2a2a',display:'flex',alignItems:'center',gap:8,flexShrink:0,flexWrap:'wrap'}},
+        ce('div',{style:{flex:1,fontWeight:700,fontSize:14,color:'#fff',minWidth:200}},'≈ 類似チャート',
+          ce('span',{style:{color:'#888',fontWeight:400,fontSize:12,marginLeft:8}},(base.ticker||'')+' '+(base.date||'')+' とつないだチャート（'+members.length+'）')),
+        members.length>0&&ce('div',{style:{display:'flex',gap:4}},seg(grpMode==='all','すべて',function(){setGrpMode('all');},'a'),seg(grpMode==='ticker','銘柄別',function(){setGrpMode('ticker');},'t')),
+        members.length>0&&ce('div',{style:{display:'flex',gap:4}},seg(grpOrder==='new','新しい順',function(){setGrpOrder('new');},'n'),seg(grpOrder==='old','古い順',function(){setGrpOrder('old');},'o')),
+        ce('button',{onClick:function(){setView('search');},style:Object.assign({},BT,{fontSize:12,fontWeight:700,padding:'5px 12px',borderRadius:6,background:'#2563eb',color:'#fff'})},'🔍 探す'),
+        ce('button',{onClick:onClose,style:Object.assign({},BT,{background:'none',color:'#888',fontSize:18,padding:'0 4px'})},'✕'))
+    :ce('div',{style:{padding:'12px 16px 10px',borderBottom:'1px solid #2a2a2a',display:'flex',alignItems:'center',gap:8,flexShrink:0,flexWrap:'wrap'}},
+        ce('button',{onClick:function(){setView('list');},style:Object.assign({},BT,{fontSize:12,fontWeight:700,padding:'5px 10px',borderRadius:6,background:'#222',color:'#ddd',border:'1px solid #333'})},'← 選んだ一覧へ'),
+        ce('div',{style:{fontWeight:700,fontSize:14,color:'#fff'}},'類似チャートを探す'),
+        ce('div',{style:{display:'flex',gap:4,marginLeft:6}},seg(tab==='auto','自動',function(){setTab('auto');},'au'),seg(tab==='manual','一覧から選ぶ',function(){setTab('manual');},'ma')),
+        ce('span',{style:{flex:1}}),
+        ce('span',{style:{fontSize:12,color:'#86efac',fontWeight:700}},'選択中 '+members.length),
+        ce('button',{onClick:onClose,style:Object.assign({},BT,{background:'none',color:'#888',fontSize:18,padding:'0 4px'})},'✕'));
+  return ReactDOM.createPortal(
+    ce('div',{onClick:onClose,style:{position:'fixed',inset:0,background:'rgba(0,0,0,.78)',zIndex:10500,display:'flex',alignItems:'center',justifyContent:'center',padding:16}},
+      ce('div',{onClick:function(e){e.stopPropagation();},
+          style:{background:'#1a1a1a',borderRadius:14,boxShadow:'0 8px 40px rgba(0,0,0,.9)',display:'flex',flexDirection:'column',
+            maxWidth:1200,width:'100%',height:'min(92vh,1000px)',overflow:'hidden'}},
+        head,
+        view==='list'&&ce('div',{style:{flex:1,overflowY:'auto',padding:'12px 16px'}},listBody),
+        autoMounted&&ce(CaSim2Search,Object.assign({},props,{hidden:!(view==='search'&&tab==='auto'),selIds:selIds,onToggle:base.id?toggle:null})),
+        view==='search'&&tab==='manual'&&ce(CaSimPickTab,{base:base,metaAll:metaAll,fbCfg:fbCfg,selIds:selIds,onToggle:toggle,tagDefs:tagDefs,tagDefsById:tagDefsById}))),
     document.body);
 }
+
 /* ─── 2026-11-09: 銘柄の日足チャート (ユーザー指定「SN と同じ日足を各銘柄の最上部に」) ───
    データ = SN が各銘柄にアップロードした HyperSBI2 の日足CSV (Firebase scalping-notebook-daily-csv/<コード>.json {csv,uploadedAt}・SN と同じDB)
           + CSV より新しい日は CA のチャートから作った4本値と出来高 (caDayPxGet・SN の「CA分」と同じ考え方)。
