@@ -15069,13 +15069,14 @@ function CaSim2Card(props){
     io.observe(wrap);
     return function(){io.disconnect();};
   },[dkey]);
-  var col=sc.base?'#93c5fd':(sc.score>=80?'#4ade80':sc.score>=60?'#fbbf24':'#888');
+  var col=sc.base?'#fb923c':(sc.score>=80?'#4ade80':sc.score>=60?'#fbbf24':'#888');
   var op=sc.open, g=op?op.gap:null, gc=caGapCat(g);
   var tip=sc.base?'':CA_SIM2_LABELS.map(function(v){ var x=sc.sc[v[0]]; return v[1]+' '+(x==null?'－':Math.round(x*100)); }).join(' / ')+(sc.opp?'（最後の波が逆）':'');
   var added=!!props.added;
   return ce('div',{onClick:props.onOpen||undefined,title:tip,
-      style:{border:'1px solid '+(added?'#16a34a':sc.base?'#1e3a5f':'#2a2a2a'),cursor:props.onOpen?'pointer':'default',fontFamily:'inherit',
-        background:'#141414',borderRadius:8,padding:0,overflow:'hidden',display:'flex',flexDirection:'column',textAlign:'left',width:'100%'}},
+      style:{border:sc.base?'2px solid #f97316':'1px solid '+(added?'#16a34a':'#2a2a2a'),   /* 2026-12-03: 基準はオレンジの枠 (ユーザー指定) */
+        cursor:props.onOpen?'pointer':'default',fontFamily:'inherit',
+        background:'#141414',borderRadius:8,padding:0,overflow:'hidden',display:'flex',flexDirection:'column',textAlign:'left',width:'100%',flexShrink:0}},
     ce('div',{ref:wrapRef,style:{width:'100%',height:320,background:'#0b0b0b'}},ce('canvas',{ref:cvRef,style:{display:'block'}})),
     ce('div',{style:{display:'flex',alignItems:'center',gap:6,padding:'6px 8px 7px',fontSize:11,color:'#aaa',fontVariantNumeric:'tabular-nums'}},
       ce('span',{style:{color:'#ddd',fontWeight:700}},(sc.date||'')+(m?_metaDowLabel(m):'')),
@@ -15235,17 +15236,20 @@ function CaSim2Search(props){
             ce('span',{style:{fontSize:10,color:'#666',marginLeft:4}},'前日終値→寄り。±'+CA_GAP_SMALL+'%未満=ほぼ同値 / '+CA_GAP_BIG+'%以上=大幅。前の日付のチャートが無い日は区分なし')),
           ce('div',{style:{fontSize:10,color:'#666',lineHeight:1.5}},
             '時間帯は問わず、基準と同じ本数の区間をずらして比べます（上端の青い線＝似ている区間、点線の右＝その後'+CA_SIM2_AFTER+'本）。点数は絶対点：波の順番（新しい波から4つ・向き/大きさ/長さ）'+Math.round(CA_SIM2_W.flow*100)+'%・形（始値からの%の線）'+Math.round(CA_SIM2_W.shape*100)+'%・値幅'+Math.round(CA_SIM2_W.range*100)+'%・指標線（EMA9/22/50/200・VWAP の上か下か）'+Math.round(CA_SIM2_W.ind*100)+'%・寄り付き（その日のギャップ%の近さ7：寄りの1本目の陽線/陰線3）'+Math.round(CA_SIM2_W.open*100)+'%。いま進んでいる波の向きが逆なら ×'+CA_SIM2_OPP+'。カードに触れると内訳。1日'+CA_SIM2_PER_DAY+'場面まで・上位'+CA_SIM2_MAX+'場面。')),
-        ce('div',{style:{flex:1,overflowY:'auto',padding:'12px 16px'}},
-          !A?ce('div',{style:{color:'#888',fontSize:12,padding:20,textAlign:'center'}},(!props.refBars&&!loadedBase)?'読み込み中…':'基準の足が足りません（寄りから3本以上）')
-          :ce('div',{style:{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:12}},
-              [ce(CaSim2Card,{key:'base',sc:{base:true,m:base.meta||null,date:base.date,sTm:openTm,eTm:refP.tm[refE],open:baseOpen},info:baseInfo,snippetsById:snippetsById,tagDefsById:tagDefsById})].concat(
-                !ready||busy||!results?[ce('div',{key:'ld',style:{color:'#888',fontSize:12,padding:20}},!ready?'読み込み中…':'計算中…')]
-                :!results.length?[ce('div',{key:'no',style:{color:'#888',fontSize:12,padding:20}},'比べられる日がありません')]
-                :results.map(function(r,ix){
-                  return ce(CaSim2Card,{key:r.m.id+'|'+r.eTm+'|'+endTm,sc:r,info:infoById[r.m.id],snippetsById:snippetsById,tagDefsById:tagDefsById,onOpen:function(){openAt(ix);},
-                    added:!!selIds[r.m.id],onToggleAdd:props.onToggle?function(){props.onToggle(r.m);}:null});
-                }))),
-          ready&&results&&results.length>0&&ce('div',{style:{fontSize:11,color:'#666',marginTop:10}},results.length+' 場面（'+Object.keys(nDays).length+' 日）')));
+        /* 2026-12-03: 基準は左の列に固定・結果は右の列に1列で並べてそこだけスクロール (ユーザー指定) */
+        !A?ce('div',{style:{flex:1,overflowY:'auto',padding:'12px 16px'}},
+            ce('div',{style:{color:'#888',fontSize:12,padding:20,textAlign:'center'}},(!props.refBars&&!loadedBase)?'読み込み中…':'基準の足が足りません（寄りから3本以上）'))
+        :ce('div',{style:{flex:1,minHeight:0,display:'flex',gap:12,padding:'12px 16px'}},
+          ce('div',{style:{flex:'1 1 0',minWidth:0,overflow:'hidden'}},
+            ce(CaSim2Card,{key:'base',sc:{base:true,m:base.meta||null,date:base.date,sTm:openTm,eTm:refP.tm[refE],open:baseOpen},info:baseInfo,snippetsById:snippetsById,tagDefsById:tagDefsById})),
+          ce('div',{style:{flex:'1 1 0',minWidth:0,overflowY:'auto',display:'flex',flexDirection:'column',gap:12,paddingRight:4}},
+            !ready||busy||!results?ce('div',{key:'ld',style:{color:'#888',fontSize:12,padding:20}},!ready?'読み込み中…':'計算中…')
+            :!results.length?ce('div',{key:'no',style:{color:'#888',fontSize:12,padding:20}},'比べられる日がありません')
+            :results.map(function(r,ix){
+              return ce(CaSim2Card,{key:r.m.id+'|'+r.eTm+'|'+endTm,sc:r,info:infoById[r.m.id],snippetsById:snippetsById,tagDefsById:tagDefsById,onOpen:function(){openAt(ix);},
+                added:!!selIds[r.m.id],onToggleAdd:props.onToggle?function(){props.onToggle(r.m);}:null});
+            }),
+            ready&&results&&results.length>0&&ce('div',{style:{fontSize:11,color:'#666',flexShrink:0}},results.length+' 場面（'+Object.keys(nDays).length+' 日）'))));
 }
 /* ─── 2026-12-03: 選んだ類似チャート (ユーザー指定) ───────────────
    「≈ 類似チャート」を開くと、まずこのチャートと「類似」としてつないだチャートの一覧 (すべて/銘柄別・新しい順/古い順)。
