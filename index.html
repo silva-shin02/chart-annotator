@@ -15379,8 +15379,8 @@ function CaSimGrpCard(props){
   var g=m?caSimGapOf(m,props.metaAll):null;
   var date=m?(_caResolveMetaDate(m)||''):(props.date||'');
   return ce('div',{onClick:props.onOpen||undefined,
-      style:{border:'1px solid '+(props.isBase?'#1e3a5f':'#2a2a2a'),cursor:props.onOpen?'pointer':'default',background:'#141414',
-        borderRadius:8,overflow:'hidden',display:'flex',flexDirection:'column',position:'relative'}},
+      style:{border:props.orange?'2px solid #f97316':'1px solid '+(props.isBase?'#1e3a5f':'#2a2a2a'),cursor:props.onOpen?'pointer':'default',background:'#141414',   /* 2026-12-03: orange=一覧から選ぶの基準 (オレンジの枠) */
+        borderRadius:8,overflow:'hidden',display:'flex',flexDirection:'column',position:'relative',flexShrink:0}},
     ce('div',{ref:wrapRef,style:{width:'100%',height:300,background:'#0b0b0b',position:'relative'}},
       ce('canvas',{ref:cvRef,style:{display:'block'}}),
       st!=='ok'&&ce('div',{style:{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',color:'#666',fontSize:12}},
@@ -15390,7 +15390,7 @@ function CaSimGrpCard(props){
       ce('span',{style:{color:'#bbb'}},(m&&m.ticker)||''),
       ce('span',{style:{flex:1}}),
       _caSimGapLabel(g),
-      props.isBase&&ce('span',{style:{fontSize:12,fontWeight:700,color:'#93c5fd'}},'基準'),
+      props.isBase&&ce('span',{style:{fontSize:12,fontWeight:700,color:props.orange?'#fb923c':'#93c5fd'}},'基準'),
       props.onRemove&&ce('button',{onClick:function(e){e.stopPropagation(); props.onRemove();},title:'類似チャートから外す',
         style:{border:'1px solid #3f3f46',background:'#222',color:'#f87171',fontSize:11,fontWeight:700,padding:'2px 7px',borderRadius:5,cursor:'pointer',fontFamily:'inherit'}},'✕ 外す')),
     m&&(function(){ var t=_caSimTagChips(m.id,props.tagDefsById||{},false); return t?ce('div',{style:{padding:'0 8px 7px'}},t):null; })());
@@ -15508,14 +15508,17 @@ function CaSimPickTab(props){
       ce('div',{style:{fontSize:10,color:'#666'}},
         shown.length+' 日表示'+(nSelHere?'・この銘柄で選択中 '+nSelHere:'')+(nEma?'・EMA誤差ありの '+nEma+' 日は出しません':'')+'。タップで追加／もう一度で外す',
         prog&&ce('span',{style:{color:'#fbbf24',marginLeft:8}},'ギャップを計算中 '+prog.d+'/'+prog.n))),
-    ce('div',{style:{flex:1,overflowY:'auto',padding:'12px 16px'}},
-      !base.id?ce('div',{style:{color:'#888',fontSize:12,padding:20,textAlign:'center'}},'先にチャートを保存してください')
-      :!shown.length?ce('div',{style:{color:'#888',fontSize:12,padding:20,textAlign:'center'}},'当てはまる日がありません')
-      :ce('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(230px,1fr))',gap:10}},
-        shown.map(function(r){
-          return ce(CaSimPickTile,{key:r.m.id,m:r.m,date:r.d,gap:r.gap,pending:r.pending,on:!!selIds[r.m.id],tagDefsById:props.tagDefsById,
-            onToggle:function(){props.onToggle(r.m);}});
-        }))));
+    /* 2026-12-03: 基準は左の列に固定 (オレンジの枠)・一覧は右の列でそこだけスクロール (ユーザー指定・自動と同様) */
+    ce('div',{style:{flex:1,minHeight:0,display:'flex',gap:12,padding:'12px 16px'}},
+      props.baseCard&&ce('div',{style:{flex:'1 1 0',minWidth:0,overflow:'hidden'}},props.baseCard),
+      ce('div',{style:{flex:'1 1 0',minWidth:0,overflowY:'auto',paddingRight:4}},
+        !base.id?ce('div',{style:{color:'#888',fontSize:12,padding:20,textAlign:'center'}},'先にチャートを保存してください')
+        :!shown.length?ce('div',{style:{color:'#888',fontSize:12,padding:20,textAlign:'center'}},'当てはまる日がありません')
+        :ce('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(230px,1fr))',gap:10}},
+          shown.map(function(r){
+            return ce(CaSimPickTile,{key:r.m.id,m:r.m,date:r.d,gap:r.gap,pending:r.pending,on:!!selIds[r.m.id],tagDefsById:props.tagDefsById,
+              onToggle:function(){props.onToggle(r.m);}});
+          })))));
 }
 /* 類似チャートの画面 (エディタの「≈ 類似チャート」とチャートカードの「≈ 類似チャート検索」) */
 function CaSim2Modal(props){
@@ -15611,7 +15614,7 @@ function CaSim2Modal(props){
         head,
         view==='list'&&ce('div',{style:{flex:1,overflowY:'auto',padding:'12px 16px'}},listBody),
         autoMounted&&ce(CaSim2Search,Object.assign({},props,{hidden:!(view==='search'&&tab==='auto'),selIds:selIds,onToggle:base.id?toggle:null})),
-        view==='search'&&tab==='manual'&&ce(CaSimPickTab,{base:base,metaAll:metaAll,fbCfg:fbCfg,selIds:selIds,onToggle:toggle,tagDefs:tagDefs,tagDefsById:tagDefsById}))),
+        view==='search'&&tab==='manual'&&ce(CaSimPickTab,{baseCard:ce(CaSimGrpCard,{key:'__pbase',m:base.meta||null,date:base.date,info:baseInfo,isBase:true,orange:true,metaAll:metaAll,fbCfg:fbCfg,snippetsById:snippetsById,tagDefsById:tagDefsById}),base:base,metaAll:metaAll,fbCfg:fbCfg,selIds:selIds,onToggle:toggle,tagDefs:tagDefs,tagDefsById:tagDefsById}))),
     document.body);
 }
 
