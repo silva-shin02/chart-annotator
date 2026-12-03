@@ -6273,6 +6273,7 @@ function drawDataChart(canvas,bars,data,dim,tf,view,pShift,priceRange,layoutRef,
        - pStep = 10 固定 (価格軸ラベル密度切替 OFF)
        - pShift = 0 強制、uS=0, uE=uTotal */
   var isThumbnail=!!(dim&&dim.thumbnail);
+  var _noPGrid=!!(isThumbnail&&dim&&dim.noPriceGrid);   /* 2026-12-03: 類似チャート(自動)のサムネは値段の横線を引かない (数字は残す・ユーザー指定) */
   /* 2026-06-15: stackMode 5m足のローソク本体を「時間枠フィット幅」(サムネ式)で太く描く。
      位置(uPxUnit)・縦ズーム(pxPerYen)は不変、本体幅と端マージンのみ枠埋めにする。 */
   var fitBarW=!!(dim&&dim.fitBarW);
@@ -6477,7 +6478,7 @@ function drawDataChart(canvas,bars,data,dim,tf,view,pShift,priceRange,layoutRef,
        引く/引かないは従来どおり (ラベルの刻み pStep に乗る線だけ)。サムネは従来の線のまま (同日ユーザー指定) */
     var _bigRn=_isR100&&!isThumbnail&&(100*pxPerYen>=CA_BIG_RN_MIN_PX);   /* 拡大して100円の間隔が150px以上のときだけ (同日ユーザー指定・初期画面では目立ちすぎた) */
     if(_bigRn){ ctx.save(); ctx.strokeStyle=CA_BIG_RN_COL; ctx.lineWidth=_isR1000?1.5:1; }
-    ctx.beginPath(); ctx.moveTo(padL,Math.round(y)+0.5); ctx.lineTo(padL+chartW,Math.round(y)+0.5); ctx.stroke();
+    if(!_noPGrid){ ctx.beginPath(); ctx.moveTo(padL,Math.round(y)+0.5); ctx.lineTo(padL+chartW,Math.round(y)+0.5); ctx.stroke(); }
     if(_bigRn)ctx.restore();
     ctx.fillStyle=_isR1000?'#ccc':_isR100?'#aaa':_isR50?'#888':_isR10?'#666':'#555';
     ctx.font=_isR1000?'bold 11px -apple-system,Helvetica,sans-serif':_isR100?'bold 10px -apple-system,Helvetica,sans-serif':'10px -apple-system,Helvetica,sans-serif';
@@ -15009,7 +15010,7 @@ function caSim2SearchDay(A,P,openSc){
   return out;
 }
 function _caSim2Hm(t){ return Math.floor(t/60)+':'+('0'+(t%60)).slice(-2); }
-/* サムネ: 区間 (青い帯) + その後 (CA_SIM2_AFTER 本・基準は無し)。区間の終わりに縦の点線 */
+/* サムネ: 区間 (上端の青い線・2026-12-03 塗りは廃止) + その後 (CA_SIM2_AFTER 本・基準は無し)。区間の終わりに縦の点線 */
 function caSim2DrawThumb(canvas, wrap, info, sc, snippetsById){
   var bars=info.b1; if(!bars||!bars.length)return;
   var am=bars.filter(function(b){var t=_caVpTm(b.t);return t>=540&&t<=690;});
@@ -15029,7 +15030,7 @@ function caSim2DrawThumb(canvas, wrap, info, sc, snippetsById){
     if(tp==='horizontal'){ var p=s.anchors[0].p; return p>=mn&&p<=mx; }
     return s.anchors.some(function(a){return a&&a.tm>=t0-1&&a.tm<=t1+1;});
   });
-  var dim={w:W,h:H,thumbnail:true,strokeFit:true,thumbView:{uS:t0-540,uSpan:Math.max(1,t1-t0),pMin:mn,pMax:mx}};
+  var dim={w:W,h:H,thumbnail:true,strokeFit:true,noPriceGrid:!sc.full,thumbView:{uS:t0-540,uSpan:Math.max(1,t1-t0),pMin:mn,pMax:mx}};
   var lay={current:null};
   var origDPR=window.devicePixelRatio;
   try{Object.defineProperty(window,'devicePixelRatio',{value:Math.min(2,origDPR||1),configurable:true});}catch(e){}
@@ -15044,8 +15045,7 @@ function caSim2DrawThumb(canvas, wrap, info, sc, snippetsById){
       ctx.save();
       ctx.beginPath(); ctx.rect(L.padL,L.priceTop,L.chartW,L.priceBot-L.priceTop); ctx.clip();
       var xa=xOf(t0)-bw/2, xb=xOf(tE)+bw/2;
-      ctx.fillStyle='rgba(56,189,248,0.10)';
-      ctx.fillRect(xa,L.priceTop,xb-xa,L.priceBot-L.priceTop);
+      /* 2026-12-03: 区間の塗りはやめた (全体が青く見える・ユーザー指定)。上端の太線と終わりの点線だけ */
       ctx.fillStyle='rgba(56,189,248,0.85)';
       ctx.fillRect(xa,L.priceTop,xb-xa,3);
       if(!sc.base){
@@ -15234,7 +15234,7 @@ function CaSim2Search(props){
             }),
             ce('span',{style:{fontSize:10,color:'#666',marginLeft:4}},'前日終値→寄り。±'+CA_GAP_SMALL+'%未満=ほぼ同値 / '+CA_GAP_BIG+'%以上=大幅。前の日付のチャートが無い日は区分なし')),
           ce('div',{style:{fontSize:10,color:'#666',lineHeight:1.5}},
-            '時間帯は問わず、基準と同じ本数の区間をずらして比べます（青い帯＝似ている区間、点線の右＝その後'+CA_SIM2_AFTER+'本）。点数は絶対点：波の順番（新しい波から4つ・向き/大きさ/長さ）'+Math.round(CA_SIM2_W.flow*100)+'%・形（始値からの%の線）'+Math.round(CA_SIM2_W.shape*100)+'%・値幅'+Math.round(CA_SIM2_W.range*100)+'%・指標線（EMA9/22/50/200・VWAP の上か下か）'+Math.round(CA_SIM2_W.ind*100)+'%・寄り付き（その日のギャップ%の近さ7：寄りの1本目の陽線/陰線3）'+Math.round(CA_SIM2_W.open*100)+'%。いま進んでいる波の向きが逆なら ×'+CA_SIM2_OPP+'。カードに触れると内訳。1日'+CA_SIM2_PER_DAY+'場面まで・上位'+CA_SIM2_MAX+'場面。')),
+            '時間帯は問わず、基準と同じ本数の区間をずらして比べます（上端の青い線＝似ている区間、点線の右＝その後'+CA_SIM2_AFTER+'本）。点数は絶対点：波の順番（新しい波から4つ・向き/大きさ/長さ）'+Math.round(CA_SIM2_W.flow*100)+'%・形（始値からの%の線）'+Math.round(CA_SIM2_W.shape*100)+'%・値幅'+Math.round(CA_SIM2_W.range*100)+'%・指標線（EMA9/22/50/200・VWAP の上か下か）'+Math.round(CA_SIM2_W.ind*100)+'%・寄り付き（その日のギャップ%の近さ7：寄りの1本目の陽線/陰線3）'+Math.round(CA_SIM2_W.open*100)+'%。いま進んでいる波の向きが逆なら ×'+CA_SIM2_OPP+'。カードに触れると内訳。1日'+CA_SIM2_PER_DAY+'場面まで・上位'+CA_SIM2_MAX+'場面。')),
         ce('div',{style:{flex:1,overflowY:'auto',padding:'12px 16px'}},
           !A?ce('div',{style:{color:'#888',fontSize:12,padding:20,textAlign:'center'}},(!props.refBars&&!loadedBase)?'読み込み中…':'基準の足が足りません（寄りから3本以上）')
           :ce('div',{style:{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:12}},
