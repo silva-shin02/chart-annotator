@@ -9775,6 +9775,18 @@ function ImageAnnotator(props){
   /* 2026-04-20 Step3: 画像mode選択UI (selUI/lineUI) 計算/portal全撤去 */
 
   var TS={padding:"5px 7px",fontSize:11,fontWeight:700,borderRadius:5,border:"none",cursor:"pointer",whiteSpace:"nowrap"};
+  /* 2026-12-09: 書き込みの表示/非表示(👁)は 全板 ボタンの右へ移した (ユーザー指示)。全板が出ないとき(価格帯別出来高OFF・データなし)は同じ行の ↶↷ の左に出す */
+  var _caEyeBtn=function(){
+    return ce("button",{key:"eye",
+      onClick:function(){setStrokesVisible(function(v){return !v;});},
+      title:strokesVisible?"書き込みを非表示":"書き込みを表示",
+      style:Object.assign({},TS,{fontSize:12,padding:"1px 8px",flexShrink:0,lineHeight:1.4,
+        background:strokesVisible?"#2a2a2a":"#111",
+        color:strokesVisible?"#ccc":"#555",
+        border:strokesVisible?"1px solid #555":"1px solid #333",
+        textDecoration:strokesVisible?"none":"line-through"})
+    },"👁");
+  };
 
   /* シミュレーション: 当日足をカットオフ時刻まで slice した表示用データ (元 analysisData は不変) */
   /* simDisplayData は上の useMemo で定義済み (2026-06-15: 参照安定化) */
@@ -9997,15 +10009,6 @@ function ImageAnnotator(props){
             background:showCrosshair?"#4a9de3":"#2a2a2a",
             color:showCrosshair?"#fff":"#aaa"})
         },"✛ 十字線"),
-        ce("button",{
-          onClick:function(){setStrokesVisible(function(v){return !v;});},
-          title:strokesVisible?"書き込みを非表示":"書き込みを表示",
-          style:Object.assign({},TS,{fontSize:14,padding:"6px 9px",
-            background:strokesVisible?"#2a2a2a":"#111",
-            color:strokesVisible?"#ccc":"#555",
-            border:strokesVisible?"1px solid #555":"1px solid #333",
-            textDecoration:strokesVisible?"none":"line-through"})
-        },"👁"),
         analysisData && ce("div",{style:{display:"flex",gap:2,flexShrink:0}},
           ['1m','5m'].map(function(t){
             return ce("button",{key:t,onClick:function(){setStackMode(false);setAnalysisTf(t);},
@@ -10693,8 +10696,10 @@ function ImageAnnotator(props){
                       style:{padding:"2px 10px",fontSize:11,fontWeight:700,borderRadius:6,cursor:"pointer",fontFamily:"inherit",flexShrink:0,
                         border:vpLadOpen?"1px solid #a3a31a":"1px solid #333",background:vpLadOpen?"#3a3a10":"#1a1a2e",color:vpLadOpen?"#f0e68c":"#8b8b9a"}},
                       "全板"),
+                    _caEyeBtn(),
                     tail);
                 })(),
+                (!vpOn||!vpRange().has)&&_caEyeBtn(),
                 /* 2026-10-13: ↶↷ (旧: 画面右上に浮かせていた。ツールバー/チャート/全板パネルと重なるため、この行の右端に固定) */
                 ce("div",{style:{display:"flex",marginLeft:"auto",flexShrink:0,borderRadius:5,overflow:"hidden",border:"1px solid #333"}},
                   ce("button",{onClick:undo,disabled:!canUndo,title:"元に戻す",
