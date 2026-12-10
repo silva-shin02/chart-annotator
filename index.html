@@ -3624,6 +3624,36 @@ function DataChart(props){
     var bpad=3*hitZoom;
     return {x:tx-bpad, y:ty-bpad, w:mW+bpad*2, h:tH+bpad*2};
   }
+  /* 2026-12-10 (ユーザー指定): スタンプを新しく置いたとき、ほかのスタンプの枠と重なっていたら上下にくっつける。
+     中心が相手より下なら相手の下の辺に、上なら上の辺に (すき間なし)。横の位置はそのまま。くっつけた先でまた重なれば繰り返す (最大6回)。
+     対象 = 同じ足種の当日側のスタンプ (_snippet・隠しは除く)。戻り値 = 新しい値段 (動かさないときは元の p) */
+  function snipStackSnapP(s, tm, p){
+    var L=layoutRef.current; if(!L||!s||!s._snippet)return p;
+    var Z=(typeof L.zoom==='number'&&L.zoom>0)?L.zoom:1, bpad=3*Z;
+    function yToP(ty){
+      if(typeof L.dpmax==='number'&&typeof L.pxPerYen==='number'&&L.pxPerYen>0)return L.dpmax-(ty-L.priceTop)/L.pxPerYen;
+      return L.pmin+(1-(ty-L.priceTop)/(L.priceH||1))*((L.pmax-L.pmin)||1);
+    }
+    var others=[];
+    (strokes||[]).forEach(function(o){
+      if(!o||o===s||o.id===s.id||!o._snippet||o._hidden||(o.side||'cur')!=='cur')return;
+      var b=getSnippetBoxCss(o,'cur'); if(b)others.push(b);
+    });
+    if(!others.length)return p;
+    var cur=p;
+    for(var it=0;it<6;it++){
+      var bx=getSnippetBoxCss(Object.assign({},s,{anchors:[{tm:tm,p:cur}]}),'cur'); if(!bx)return cur;
+      var hit=null;
+      for(var i=0;i<others.length;i++){
+        var o=others[i];
+        if(bx.x<o.x+o.w-0.5&&bx.x+bx.w>o.x+0.5&&bx.y<o.y+o.h-0.5&&bx.y+bx.h>o.y+0.5){hit=o;break;}
+      }
+      if(!hit)break;
+      var top=(bx.y+bx.h/2>=hit.y+hit.h/2)?(hit.y+hit.h):(hit.y-bx.h);
+      cur=yToP(top+bpad);
+    }
+    return cur;
+  }
   /* 2026-10-17 (ユーザー指定): 矢印付きスタンプの枠を動かしたときは、矢先(記録時刻)を固定したまま矢印の傾きを保つ。
      「矢先→元の根元」の向きの直線が、新しい枠の辺と最初に交わる点を新しい根元にする (rootSide/rootOff を付け直す)。
      直線が枠に当たらない (角を越える) ときは、直線に一番近い角に付ける (このときだけ傾きが少し変わる)。
@@ -3875,6 +3905,9 @@ function DataChart(props){
       if(hitM&&d.curTm!=null&&d.curP!=null&&props.onStrokeUpdate){
         var aM=hitM.stroke.anchors&&hitM.stroke.anchors[0];
         var movedM=!aM||Math.abs(aM.tm-d.curTm)>0.001||Math.abs(aM.p-d.curP)>0.0001;
+        /* 2026-12-10: 配置中に動かして離したら、ほかのスタンプと重なっていれば上下にくっつける */
+        var _pS=snipStackSnapP(hitM.stroke,d.curTm,d.curP);
+        if(_pS!==d.curP){ d.curP=_pS; movedM=true; }
         if(movedM){
           var nsM=Object.assign({},hitM.stroke,{anchors:[{tm:d.curTm,p:d.curP}]});
           props.onStrokeUpdate(hitM.side,hitM.idx,nsM);
@@ -4935,6 +4968,11 @@ function DataChart(props){
       if(_pt&&props.onRequestTextInput)props.onRequestTextInput(_pt);
       var _ps=pendingSnipRef.current;
       if(_ps){
+        /* 2026-12-10: 置いた位置がほかのスタンプと重なっていれば上下にくっつける */
+        if(_ps.stroke&&(_ps.stroke.side||'cur')==='cur'&&_ps.stroke.anchors&&_ps.stroke.anchors[0]){
+          var _a0s=_ps.stroke.anchors[0], _pS0=snipStackSnapP(_ps.stroke,_a0s.tm,_a0s.p);
+          if(_pS0!==_a0s.p)_ps.stroke=Object.assign({},_ps.stroke,{anchors:[{tm:_a0s.tm,p:_pS0}].concat(_ps.stroke.anchors.slice(1))});
+        }
         _ps.fn(_ps.stroke);
         /* スタンプ配置直後: まず「配置ステージ」へ (ドラッグで位置調整→空白タップで矢印へ) */
         var _sid=_ps.stroke&&_ps.stroke.id;
