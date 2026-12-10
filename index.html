@@ -10597,13 +10597,7 @@ function ImageAnnotator(props){
                     border:"1px solid "+(checkAnalysis?"#0e7490":"#155e75"),borderRadius:8,padding:"3px 10px",
                     background:checkAnalysis?"#0e7490":"#0b3a44",color:"#a5f3fc"}},
                   checkAnalysis?"📋 分析を隠す":"📋 この日の分析をチェック"),
-                /* 2026-06-30: チェック中の表示範囲トグル(現在まで/全日)。チェックON時のみ表示。 */
-                simMode&&checkAnalysis&&ce("button",{onClick:function(e){e.stopPropagation();setCheckFullDay(function(v){return !v;});},
-                  title:"チェックの表示範囲: シミュ現在時点まで / 全日 を切替",
-                  style:{fontSize:11,fontWeight:700,fontFamily:"inherit",cursor:"pointer",flexShrink:0,marginLeft:2,
-                    border:"1px solid #155e75",borderRadius:8,padding:"3px 10px",
-                    background:checkFullDay?"#0b3a44":"#0e7490",color:"#a5f3fc"}},
-                  checkFullDay?"📅 全日":"🕒 現在まで"),
+                /* 2026-06-30: チェック中の表示範囲トグル(現在まで/全日)。2026-12-10 ボタンは廃止 (既定の「現在まで」だけ・ユーザー指定。checkFullDay は false のまま残置) */
                 /* タグチップ (inline) */
                 (function(){
                   var _td=caLoadTagDefs(); var _tById={};
