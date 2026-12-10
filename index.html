@@ -2518,6 +2518,7 @@ function DataChart(props){
     vpLpRef.current=null;
   }
   function vpLpApply(lp,cx,cy){
+    if(lp.unpin)return;   /* 2026-12-10: 固定中の足を長押し=解除したときは指を動かしても置き直さない */
     var rect=getCanvasRect();
     var tm=vpTmAtLocalXClamped(cx-rect.left);
     if(tm!=null&&tm!==lp.last){ lp.last=tm; vpSetTime(tm); }
@@ -2543,6 +2544,14 @@ function DataChart(props){
       measureDragRef.current=null; lassoPathRef.current=null; lassoMoveRef.current=null;
       setMoveHint(null);
       try{ if(navigator.vibrate)navigator.vibrate(15); }catch(_){}
+      /* 2026-12-10: 固定中の足をもう一度長押し → 固定を解除 (右クリックと同じ・ユーザー指定) */
+      var _vp=vpPropsRef.current;
+      if(_vp.vpPinTm!=null&&_vp.onVpPin){
+        var _ptm=vpTmAtLocalX(lp.x0-getCanvasRect().left), _cur=_vp.vpPinTm;
+        if(_ptm!=null&&(tf==='5m'?(Math.floor(_cur/5)*5===_ptm-4):(_cur===_ptm))){
+          lp.unpin=true; _vp.onVpPin(null); drawCrosshair(); return;
+        }
+      }
       vpLpApply(lp,lp.x,lp.y);
       drawCrosshair();
     },450);
@@ -10680,7 +10689,7 @@ function ImageAnnotator(props){
                   }else if(vpPinTm!=null){
                     tail=ce("span",{style:{fontSize:11,color:"#c4b5fd",fontWeight:700,flexShrink:0}},
                       "寄り〜"+Math.floor(vpPinTm/60)+':'+('0'+(vpPinTm%60)).slice(-2)
-                        +(HAS_HOVER?"（固定中・つまみで調整／同じ足を右クリックで解除）":"（固定中・つまみで調整）"));
+                        +(HAS_HOVER?"（固定中・つまみで調整／同じ足を右クリックで解除）":"（固定中・つまみで調整／同じ足を長押しで解除）"));
                   }
                   /* 2026-10-14: 固定していないときの説明文「寄り〜カーソルの足（右クリックで固定）」「寄り〜つまみの時刻（つまみを動かすと固定）」は廃止 (tail=undefined) */
                   return ce(Fragment,null,
