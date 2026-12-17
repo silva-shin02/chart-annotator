@@ -6892,7 +6892,7 @@ function drawDataChart(canvas,bars,data,dim,tf,view,pShift,priceRange,layoutRef,
       ctx.beginPath(); ctx.moveTo(padL,Math.round(y)); ctx.lineTo(padL+chartW,Math.round(y)); ctx.stroke();
       var txt=it[1]+' '+(pv%1?pv.toFixed(1):Math.round(pv).toLocaleString());
       ctx.font='bold 12px -apple-system,Helvetica,sans-serif';
-      var tw=ctx.measureText(txt).width, bx=padL+4, bh=18, by=(it[0]==='hi')?Math.round(y)+2:Math.round(y)-2-bh;   /* 高は線の下・安は線の上 (価格エリアの内側) */
+      var tw=ctx.measureText(txt).width, bx=padL+4, bh=18, by=(it[0]==='hi')?Math.round(y)-2-bh:Math.round(y)+2;   /* 2026-12-17 ユーザー指定: 高は線の上・安は線の下 */
       ctx.fillStyle=it[2]; ctx.fillRect(bx,by,tw+12,bh);
       ctx.fillStyle='#fff'; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillText(txt,bx+6,by+bh/2+0.5);
       ctx.restore();
