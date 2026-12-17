@@ -1033,6 +1033,13 @@ var _caShapeJumpReq=null;
 var CA_FP_MIN_SLOT=30;
 /* 2026-10-18: 前日終値の水平線の色 */
 var CA_PREV_CLOSE_COL='#9ca3af';
+/* 2026-12-17: ストップ高・安 (東証の制限値幅。基準値段=前日終値。値幅の拡大は考えない) */
+var CA_LIMIT_TABLE=[[100,30],[200,50],[500,80],[700,100],[1000,150],[1500,300],[2000,400],[3000,500],[5000,700],[7000,1000],
+  [10000,1500],[15000,3000],[20000,4000],[30000,5000],[50000,7000],[70000,10000],[100000,15000],[150000,30000],[200000,40000],
+  [300000,50000],[500000,70000],[700000,100000],[1000000,150000],[1500000,300000],[2000000,400000],[3000000,500000],[5000000,700000],
+  [7000000,1000000],[10000000,1500000],[15000000,3000000],[20000000,4000000],[30000000,5000000],[50000000,7000000]];
+function caLimitWidth(base){ for(var i=0;i<CA_LIMIT_TABLE.length;i++){ if(base<CA_LIMIT_TABLE[i][0])return CA_LIMIT_TABLE[i][1]; } return 10000000; }
+var CA_STOP_HI_COL='#ef4444', CA_STOP_LO_COL='#22c55e';
 /* 2026-10-24: バリューエリア (当日 VAH/VAL) の色・前日の目安線 (POC/VAH/VAL/高値/安値) の色 */
 var CA_VA_COL='#86efac';
 var CA_PREV_LV_COLS={poc:'#a78bfa',vah:'#4ade80',val:'#4ade80',high:'#f87171',low:'#60a5fa'};
@@ -6131,14 +6138,17 @@ function CaVpLadder(props){
     }
     var keys=Object.keys(map).map(Number); if(!keys.length)return null;
     var lo=Math.min.apply(null,keys), hi=Math.max.apply(null,keys);
+    /* 2026-12-17: ストップ安〜ストップ高まで全行 (出来高0の値段も) */
+    var stHi=null, stLo=null, st=props.stop;
+    if(st&&st.hi>0&&st.lo>0){ stHi=caVpRowP(st.hi,tfn(st.hi)); stLo=caVpRowP(st.lo,tfn(st.lo)); if(stHi>hi)hi=stHi; if(stLo<lo)lo=stLo; }
     var rows=[], maxV=0, pocP=null, sumV=0, nV=0;
     for(var p=hi, guard=0; p>=lo-1e-9&&guard<200000; p=caVpPrevRow(p,tfn), guard++){
       var v=map[p]||0; rows.push({p:p,v:v}); if(v>maxV){maxV=v;pocP=p;} if(v>0){sumV+=v;nV++;}
     }
     if(curP!=null)curP=caVpRowP(curP,tfn(curP));
     /* 2026-10-30: 平均 = 出来高のある値段の合計 ÷ その値段の数 (チャートの帯の平均線と同じ数え方。空の値段は数えない) */
-    return {rows:rows,maxV:maxV,pocP:pocP,curP:curP,rs:rs,tfn:tfn,avgV:nV?sumV/nV:0};
-  },[bars,cut,ladMode,bStep]);
+    return {rows:rows,maxV:maxV,pocP:pocP,curP:curP,rs:rs,tfn:tfn,avgV:nV?sumV/nV:0,stHi:stHi,stLo:stLo};
+  },[bars,cut,ladMode,bStep,props.stop&&props.stop.hi,props.stop&&props.stop.lo]);
   /* 2026-10-14: 十字カーソルの価格 (親の cursorSubRef 経由で DataChart から直接届く。null=カーソル無し) */
   var sHovP=useState(null); var hovP=sHovP[0],setHovP=sHovP[1];
   /* 2026-10-14: 全板パネル上でマウスを乗せている行 (青くするだけ。中央寄せ/スクロールはしない) */
@@ -6189,16 +6199,17 @@ function CaVpLadder(props){
     var w=(model&&model.maxV>0&&v>0)?Math.min(100,v/model.maxV*100):0;
     return ce('div',{key:key,onClick:opt.onClick,onMouseEnter:opt.onEnter,onPointerEnter:opt.onEnter,onPointerLeave:opt.onLeave,
         style:{display:'flex',height:RH,flexShrink:0,borderBottom:'1px solid #1d1d1f',cursor:opt.onClick?'pointer':'default',
-          background:opt.hov?'#1f4d7a':(opt.cur?'#5c5410':'transparent'),
+          background:opt.hov?'#1f4d7a':(opt.cur?'#5c5410':(opt.stopBg||'transparent')),
           boxShadow:opt.sel?'inset 0 0 0 1.5px #22d3ee':(opt.hov&&opt.cur?'inset 3px 0 0 #e8e070':'none')}},
       ce('div',{style:{flex:1,position:'relative',textAlign:'right',paddingRight:6,fontSize:12,lineHeight:RH+'px',color:'#e8e070',overflow:'hidden'}},
         w>0&&ce('div',{style:{position:'absolute',left:2,top:5,height:RH-10,width:w+'%',background:'#6b6b1f'}}),
         /* 2026-10-30: 平均線 (横棒と同じ縮尺の位置に琥珀色の点線。値段の行だけ) */
         opt.avgLine&&model&&model.maxV>0&&model.avgV>0&&ce('div',{style:{position:'absolute',top:0,bottom:0,
           left:'calc(2px + '+Math.min(100,model.avgV/model.maxV*100)+'%)',borderLeft:'1px dashed rgba(245,158,11,0.9)',pointerEvents:'none'}}),
+        opt.stopTxt&&ce('span',{style:{position:'absolute',left:4,top:0,fontSize:11,fontWeight:700,color:'#fff'}},opt.stopTxt),
         ce('span',{style:{position:'relative'}},v>0?v.toLocaleString():'')),
       ce('div',{style:{width:62,flexShrink:0,textAlign:'center',fontSize:12,lineHeight:RH+'px',borderLeft:'1px solid #26262a',
-        color:opt.hov?'#fff':(opt.labelCol||'#4ade80'),fontWeight:(opt.bold||opt.hov)?700:400}},label)
+        color:(opt.hov||opt.stopBg)?'#fff':(opt.labelCol||'#4ade80'),fontWeight:(opt.bold||opt.hov||opt.stopBg)?700:400}},label)
     );
   }
   return ce('div',{onMouseDown:stop,onTouchStart:stop,onTouchMove:stop,onWheel:stop,onClick:stop,'data-vp-ladder':'1',
@@ -6245,6 +6256,7 @@ function CaVpLadder(props){
               cur:r.p===model.curP, sel:r.p===selP, hov:r.p===(ladHovP!=null?ladHovP:hovRowP), avgLine:true,
               onEnter:function(){ setLadHovP(r.p); },
               labelCol:r.p===model.pocP?'#c4b5fd':null, bold:r.p===model.pocP,
+              stopBg:r.p===model.stHi?'#b91c1c':(r.p===model.stLo?'#15803d':null), stopTxt:r.p===model.stHi?'ストップ高':(r.p===model.stLo?'ストップ安':null),
               onClick:function(){ if(props.onSelect)props.onSelect(r.p===selP?null:r.p); },
               /* 2026-10-14: マウスが乗った行の値段をチャートに水平線で (タッチは対象外=離しても消えないため) */
               onEnter:function(e){ if(e.pointerType==='mouse'&&props.onHoverP)props.onHoverP(r.p); },
@@ -6869,6 +6881,22 @@ function drawDataChart(canvas,bars,data,dim,tf,view,pShift,priceRange,layoutRef,
       ctx.textBaseline='bottom'; ctx.fillText(_pcTxt,padL+4,_pcY-2);
     }
     ctx.restore();
+  }
+  /* 2026-12-17: ストップ高 (赤)・ストップ安 (緑) — 太い実線＋線の上に価格ラベル (ユーザー指定「かなり目立つように」・常に表示・画面外は出さない) */
+  if(prevClose&&prevClose.stop&&!(dim&&dim.thumbnail)){
+    [['hi','ストップ高',CA_STOP_HI_COL],['lo','ストップ安',CA_STOP_LO_COL]].forEach(function(it){
+      var pv=prevClose.stop[it[0]]; if(typeof pv!=='number')return;
+      var y=pToY(pv); if(y<priceTop-2||y>priceBot+2)return;
+      ctx.save();
+      ctx.strokeStyle=it[2]; ctx.lineWidth=3; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(padL,Math.round(y)); ctx.lineTo(padL+chartW,Math.round(y)); ctx.stroke();
+      var txt=it[1]+' '+(pv%1?pv.toFixed(1):Math.round(pv).toLocaleString());
+      ctx.font='bold 12px -apple-system,Helvetica,sans-serif';
+      var tw=ctx.measureText(txt).width, bx=padL+4, bh=18, by=(it[0]==='hi')?Math.round(y)+2:Math.round(y)-2-bh;   /* 高は線の下・安は線の上 (価格エリアの内側) */
+      ctx.fillStyle=it[2]; ctx.fillRect(bx,by,tw+12,bh);
+      ctx.fillStyle='#fff'; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillText(txt,bx+6,by+bh/2+0.5);
+      ctx.restore();
+    });
   }
 
   /* 2026-09-17: 価格帯別出来高 — 集計外(指定時刻より右)の暗転(価格エリア) と POC 線。
@@ -8823,6 +8851,30 @@ function ImageAnnotator(props){
     }
     return pick(refAnalysis&&refAnalysis.analysisData)||pick(emaSeedData);
   },[analysisData,refAnalysis,emaSeedData]);
+  /* 2026-12-17: ストップ高・安。基準値段 = 前日終値 (上の prevCloseInfo)。日足CSV (SN と共有) に当日より前でもっと新しい日があればその終値
+     (前の日付の CA チャートが無い/古い日の補い)。 */
+  var _sDc=useState(null); var stopDcRows=_sDc[0], setStopDcRows=_sDc[1];
+  var _stopTk=analysisData&&analysisData.ticker?String(analysisData.ticker):'';
+  useEffect(function(){
+    setStopDcRows(null); if(!_stopTk)return;
+    var alive=true;
+    caLoadDailyCsv(_stopTk,props.fbCfg,function(o){ if(alive&&o&&o.csv)setStopDcRows(caParseDailyCsv(o.csv)); });
+    return function(){alive=false;};
+  },[_stopTk]);
+  var stopInfo=useMemo(function(){
+    var cur=(analysisData&&analysisData.date)||'', base=null, bd='', src='';
+    if(prevCloseInfo&&prevCloseInfo.p>0){ base=prevCloseInfo.p; bd=prevCloseInfo.date||''; src='chart'; }
+    if(stopDcRows&&cur){
+      for(var i=stopDcRows.length-1;i>=0;i--){ var r=stopDcRows[i]; if(r.date<cur&&r.c>0){ if(base==null||r.date>bd){ base=r.c; bd=r.date; src='csv'; } break; } }
+    }
+    if(!(base>0))return null;
+    var w=caLimitWidth(base);
+    return {hi:base+w, lo:Math.max(1,base-w), base:base, date:bd, src:src};
+  },[analysisData,prevCloseInfo,stopDcRows]);
+  var prevCloseX=useMemo(function(){
+    if(!prevCloseInfo&&!stopInfo)return null;
+    return Object.assign({},prevCloseInfo||{},{stop:stopInfo});
+  },[prevCloseInfo,stopInfo]);
   /* 2026-06-15: simMode表示データもメモ化 — 参照が毎レンダー変わると stackModeの下5m(uncontrolled)が
      無関係な再描画のたびに getFitZoom で再フィットしズーム/パンが飛ぶため。simCutoffTm変化時のみ更新。 */
   var simDisplayData=useMemo(function(){
@@ -10782,7 +10834,7 @@ function ImageAnnotator(props){
             (function(analysisTf){return ce(DataChart,{
               data:simMode?simDisplayData:emaContinuedData, tf:topTf, showCrosshair:showCrosshair,
               rightInset:vpLadShown()?CA_VP_LADDER_W:0,   /* 2026-11-09: 全板と重ならないように */
-              prevClose:prevCloseInfo,   /* 2026-10-18: 前日終値の水平線 */
+              prevClose:prevCloseX,   /* 2026-10-18: 前日終値の水平線 (2026-12-17: ストップ高・安も .stop) */
               vpOpt:vpOptNow(),   /* 2026-09-17: 価格帯別出来高 */
               vpPinTm:vpPinTm, onVpPin:setVpPinTm, vpHoverTm:vpHoverTm, onVpHover:setVpHoverTm, onVpSetTime:vpSetTime, onVpCursorP:vpLadCursorP, onVpCenterTm:setVpCenterTm,
               /* C1+: 過去chartデータを渡して同一キャンバスに連結描画 */
@@ -11082,7 +11134,7 @@ function ImageAnnotator(props){
             (function(analysisTf){return ce(DataChart,{
               data:simMode?simDisplayData:emaContinuedData, tf:'5m', showCrosshair:showCrosshair,
               rightInset:vpLadShown()?CA_VP_LADDER_W:0,
-              prevClose:prevCloseInfo,
+              prevClose:prevCloseX,
               vpOpt:vpOptNow(),   /* 2026-09-17: 価格帯別出来高 (5分足ペインも1分足の vp から集計) */
               vpPinTm:vpPinTm, onVpPin:setVpPinTm, vpHoverTm:vpHoverTm, onVpHover:setVpHoverTm, onVpSetTime:vpSetTime, onVpCursorP:vpLadCursorP,
               /* 2026-06-25: stackMode 1m⇔5m カーソル連動 (この下段は常にstack時のみrender) */
@@ -11390,6 +11442,7 @@ function ImageAnnotator(props){
             top:metaRowH,
             cutTm:vpLadderCut(),
             barStep:(!stackMode&&analysisTf==='5m')?5:1,   /* 2026-10-29: 「この足」の足の長さ */
+            stop:stopInfo,   /* 2026-12-17: ストップ高・安までの全行＋その行を赤/緑 */
             selP:vpLadSel,
             cursorSubRef:vpLadCurSubRef,
             onSelect:setVpLadSel,
