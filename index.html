@@ -6138,9 +6138,9 @@ function CaVpLadder(props){
     }
     var keys=Object.keys(map).map(Number); if(!keys.length)return null;
     var lo=Math.min.apply(null,keys), hi=Math.max.apply(null,keys);
-    /* 2026-12-17: ストップ安〜ストップ高まで全行 (出来高0の値段も) */
+    /* 2026-12-17: ストップ高・安の値段 (その行を赤/緑に)。行の範囲は約定した値段まで (ストップまで広げるのは同日ユーザー指定で取りやめ) */
     var stHi=null, stLo=null, st=props.stop;
-    if(st&&st.hi>0&&st.lo>0){ stHi=caVpRowP(st.hi,tfn(st.hi)); stLo=caVpRowP(st.lo,tfn(st.lo)); if(stHi>hi)hi=stHi; if(stLo<lo)lo=stLo; }
+    if(st&&st.hi>0&&st.lo>0){ stHi=caVpRowP(st.hi,tfn(st.hi)); stLo=caVpRowP(st.lo,tfn(st.lo)); }
     var rows=[], maxV=0, pocP=null, sumV=0, nV=0;
     for(var p=hi, guard=0; p>=lo-1e-9&&guard<200000; p=caVpPrevRow(p,tfn), guard++){
       var v=map[p]||0; rows.push({p:p,v:v}); if(v>maxV){maxV=v;pocP=p;} if(v>0){sumV+=v;nV++;}
